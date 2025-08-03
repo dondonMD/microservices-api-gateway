@@ -1,0 +1,134 @@
+
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: gateway-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - gateway-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  gateway:
+    build: .
+    container_name: api-gateway
+    ports:
+      - "8081:8080"
+    environment:
+      - REDIS_ADDR=redis:6379
+      - REDIS_PASSWORD=
+      - REDIS_DB=0
+      - JWT_SECRET=your-super-secret-jwt-key-change-in-production
+      - LOG_LEVEL=info
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - gateway-network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/gateway/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # Mock backend services for testing
+  user-service-1:
+    image: nginx:alpine
+    container_name: user-service-1
+    ports:
+      - "8081:80"
+    volumes:
+      - ./mock-services/user-service:/usr/share/nginx/html
+    networks:
+      - gateway-network
+
+  user-service-2:
+    image: nginx:alpine
+    container_name: user-service-2
+    ports:
+      - "8082:80"
+    volumes:
+      - ./mock-services/user-service:/usr/share/nginx/html
+    networks:
+      - gateway-network
+
+  order-service-1:
+    image: nginx:alpine
+    container_name: order-service-1
+    ports:
+      - "8083:80"
+    volumes:
+      - ./mock-services/order-service:/usr/share/nginx/html
+    networks:
+      - gateway-network
+
+  order-service-2:
+    image: nginx:alpine
+    container_name: order-service-2
+    ports:
+      - "8084:80"
+    volumes:
+      - ./mock-services/order-service:/usr/share/nginx/html
+    networks:
+      - gateway-network
+
+  product-service:
+    image: nginx:alpine
+    container_name: product-service
+    ports:
+      - "8085:80"
+    volumes:
+      - ./mock-services/product-service:/usr/share/nginx/html
+    networks:
+      - gateway-network
+
+  # Prometheus for metrics collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: gateway-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - gateway-network
+
+  # Grafana for metrics visualization
+  grafana:
+    image: grafana/grafana:latest
+    container_name: gateway-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    networks:
+      - gateway-network
+
+volumes:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  gateway-network:
+    driver: bridge

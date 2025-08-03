@@ -1,0 +1,25 @@
+# Dependency directories
+vendor/
+node_modules/
+
+# Sensitive files
+.env
+*.pem
+*.key
+k8s/gateway-secret.yaml
+
+# Docker/Kubernetes
+**/.dockerignore
+**/.env
+**/docker-compose.override.yml
+
+# IDE files
+.vscode/
+.idea/
+
+# Build outputs
+bin/
+dist/
+
+# Logs
+*.log
